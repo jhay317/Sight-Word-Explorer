@@ -64,17 +64,19 @@ Securely locked behind a mathematical gateway to prevent accidental modification
 
 Sight Word Explorer is built with a lightweight, modern, and dependency-free stack to ensure high performance and offline durability:
 
-*   **HTML5**: Semantic UI layout with structured single-page architecture.
+*   **HTML5**: Semantic UI layout with structured single-page architecture and CSP-compliant programmatic event binding (no inline `onclick` handlers).
 *   **CSS3**: 
     *   Custom theme using CSS variables (`--color-primary`, `--sky-grad`, etc.).
     *   Smooth transitions and fluid animations (`pulse`, `bounce`, `float`, and ocean wave motions).
-    *   Draggable sticker styles, grid layouts, and fully responsive media queries.
+    *   Draggable sticker styles, grid layouts, mobile `touch-action` optimization, and responsive media queries.
 *   **Vanilla JavaScript (ES6)**:
-    *   **State Management**: Simple `GameState` class managing state, handling JSON serialization, and saving to `localStorage`.
+    *   **State Management & Reliability**: Simple `GameState` class managing state, handling JSON serialization, saving to `localStorage`, and providing fallback logic for custom word lists.
+    *   **Async Lifecycle Control (`safeSetTimeout`)**: Centralized timer registry tracking pending callbacks to prevent cross-screen state pollution when navigating rapidly between mini-games.
+    *   **Idempotent Event Guards**: Double-tap and rapid-click locks on interactive target elements (`dataset.answered`) to guarantee consistent state transitions during fast play.
     *   **SoundSynth Engine**: Implements the **Web Audio API** to generate sound effects procedurally. This guarantees sound effects work 100% offline without downloading audio files.
     *   **Speech Engine**: Utilizes the **Web Speech API** (`window.speechSynthesis`) to pronounce words aloud, adjusting pitch settings for child-friendly audio.
     *   **Drag-and-Drop Handler**: Multi-touch and mouse event handlers that support drag, drop, multi-touch gesture scale, and rotate functionality for stickers.
-*   **Service Worker (`sw.js`)**: A service worker that caches files (`index.html`, `styles.css`, `app.js`, `manifest.json`, `logo.png`) locally for a 100% offline-first PWA experience.
+*   **Service Worker (`sw.js`)**: Cache version `v5` servicing assets (`index.html`, `styles.css`, `app.js`, `manifest.json`, `logo.png`) locally for a 100% offline-first PWA experience.
 
 ---
 

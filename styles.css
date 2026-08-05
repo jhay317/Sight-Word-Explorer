@@ -1522,6 +1522,7 @@ input:focus, select:focus {
   background-size: cover;
   background-position: center;
   border: 4px solid white;
+  touch-action: none;
 }
 .stickers-canvas.space {
   background: linear-gradient(135deg, #090514 0%, #1e1145 100%);

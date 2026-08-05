@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sight-word-explorer-v4';
+const CACHE_NAME = 'sight-word-explorer-v5';
 const ASSETS = [
   './index.html',
   './styles.css',

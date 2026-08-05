@@ -149,6 +149,23 @@ function getDisplayTargetWord(word) {
   return word;
 }
 
+// Global Game Timeout & Animation Tracking Helper
+const GAME_TIMEOUTS = [];
+function safeSetTimeout(fn, delay) {
+  const id = setTimeout(() => {
+    const idx = GAME_TIMEOUTS.indexOf(id);
+    if (idx !== -1) GAME_TIMEOUTS.splice(idx, 1);
+    fn();
+  }, delay);
+  GAME_TIMEOUTS.push(id);
+  return id;
+}
+
+function clearAllGameTimeouts() {
+  GAME_TIMEOUTS.forEach(id => clearTimeout(id));
+  GAME_TIMEOUTS.length = 0;
+}
+
 // 2. STATE MANAGER
 class GameState {
   constructor() {
@@ -185,17 +202,20 @@ class GameState {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        this.playerName = parsed.playerName || 'Explorer';
-        this.stars = typeof parsed.stars === 'number' ? parsed.stars : 0;
-        this.audioEnabled = parsed.audioEnabled !== undefined ? parsed.audioEnabled : true;
-        this.audioOnlyMode = parsed.audioOnlyMode !== undefined ? parsed.audioOnlyMode : false;
-        this.activeListKey = parsed.activeListKey || 'kindergarten-easy';
-        this.voiceKidPitch = parsed.voiceKidPitch !== undefined ? parsed.voiceKidPitch : true;
-        this.difficulty = parsed.difficulty || 'easy';
-        this.wordStats = parsed.wordStats || {};
-        this.disabledWords = parsed.disabledWords || {};
-        this.ownedStickers = parsed.ownedStickers || ['rocket', 'palm', 'fish'];
-        this.placedStickers = parsed.placedStickers || { space: [], jungle: [], ocean: [], dino: [], castle: [], garage: [] };
+        const rawName = typeof parsed.playerName === 'string' ? parsed.playerName.trim() : 'Explorer';
+        this.playerName = rawName.substring(0, 12) || 'Explorer';
+        this.stars = (typeof parsed.stars === 'number' && Number.isFinite(parsed.stars) && parsed.stars >= 0) ? Math.floor(parsed.stars) : 0;
+        this.audioEnabled = parsed.audioEnabled !== undefined ? Boolean(parsed.audioEnabled) : true;
+        this.audioOnlyMode = parsed.audioOnlyMode !== undefined ? Boolean(parsed.audioOnlyMode) : false;
+        this.activeListKey = (typeof parsed.activeListKey === 'string' && WORD_LISTS[parsed.activeListKey]) ? parsed.activeListKey : 'kindergarten-easy';
+        this.voiceKidPitch = parsed.voiceKidPitch !== undefined ? Boolean(parsed.voiceKidPitch) : true;
+        this.difficulty = ['easy', 'medium', 'hard'].includes(parsed.difficulty) ? parsed.difficulty : 'easy';
+        this.wordStats = (parsed.wordStats && typeof parsed.wordStats === 'object') ? parsed.wordStats : {};
+        this.disabledWords = (parsed.disabledWords && typeof parsed.disabledWords === 'object') ? parsed.disabledWords : {};
+        this.ownedStickers = Array.isArray(parsed.ownedStickers) ? parsed.ownedStickers : ['rocket', 'palm', 'fish'];
+        this.placedStickers = Object.assign({
+          space: [], jungle: [], ocean: [], dino: [], castle: [], garage: []
+        }, parsed.placedStickers);
       } catch (e) {
         console.error("Error loading save state", e);
       }
@@ -243,13 +263,14 @@ class GameState {
     this.playerName = 'Explorer';
     this.stars = 0;
     this.audioEnabled = true;
+    this.audioOnlyMode = false;
     this.activeListKey = 'kindergarten-easy';
     this.voiceKidPitch = true;
     this.difficulty = 'easy';
     this.wordStats = {};
     this.disabledWords = {};
     this.ownedStickers = ['rocket', 'palm', 'fish'];
-    this.placedStickers = { space: [], jungle: [], ocean: [] };
+    this.placedStickers = { space: [], jungle: [], ocean: [], dino: [], castle: [], garage: [] };
     this.save();
   }
 }
@@ -265,6 +286,9 @@ class SoundSynth {
   init() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -421,6 +445,7 @@ const SPEECH = new SpeechEngine();
 class AppController {
   constructor() {
     this.currentScreen = 'screen-welcome';
+    this.currentGateAnswer = null;
     
     // DOM Cache
     this.screens = document.querySelectorAll('.game-screen');
@@ -437,6 +462,10 @@ class AppController {
   navigateTo(screenId) {
     // Stop speech synthesis if running
     if (window.speechSynthesis) window.speechSynthesis.cancel();
+    
+    // Stop active games and clear pending timeouts
+    stopGameBubblePop();
+    clearAllGameTimeouts();
     
     if (screenId !== 'screen-parent-gate') {
       this.prevScreen = this.currentScreen;
@@ -564,8 +593,9 @@ class AppController {
         answer = val1;
       }
       
+      this.currentGateAnswer = answer;
       const gateQ = document.getElementById('gate-question');
-      gateQ.dataset.answer = answer;
+      if (gateQ.dataset.answer) delete gateQ.dataset.answer;
       gateQ.textContent = questionStr;
       
       document.getElementById('gate-answer').value = '';
@@ -578,19 +608,30 @@ class AppController {
       this.navigateTo(this.prevScreen || 'screen-welcome');
     });
     
-    // Parent Gate Submit
-    document.getElementById('gate-submit').addEventListener('click', () => {
+    // Parent Gate Submit & Enter key support
+    const submitGate = () => {
       const inputVal = parseInt(document.getElementById('gate-answer').value, 10);
-      const correctAnswer = parseInt(document.getElementById('gate-question').dataset.answer, 10);
+      const correctAnswer = this.currentGateAnswer;
       
-      if (inputVal === correctAnswer) {
+      if (typeof correctAnswer === 'number' && inputVal === correctAnswer) {
+        this.currentGateAnswer = null;
         this.navigateTo('screen-dashboard');
       } else {
         SOUNDS.playError();
         const errorMsg = document.getElementById('gate-error');
         errorMsg.classList.remove('hide');
       }
-    });
+    };
+    
+    document.getElementById('gate-submit').addEventListener('click', submitGate);
+    const gateInp = document.getElementById('gate-answer');
+    if (gateInp) {
+      gateInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          submitGate();
+        }
+      });
+    }
 
     // Dashboard Back
     document.getElementById('dashboard-back').addEventListener('click', () => {
@@ -599,8 +640,9 @@ class AppController {
 
     // Start Journey Welcome Screen
     document.getElementById('start-journey-btn').addEventListener('click', () => {
-      const nameInp = document.getElementById('player-name').value.trim();
-      STATE.playerName = nameInp || 'Guest';
+      const rawInp = document.getElementById('player-name').value.trim();
+      const sanitized = rawInp.replace(/[\x00-\x1F\x7F-\x9F<>&"']/g, '').substring(0, 12);
+      STATE.playerName = sanitized || 'Explorer';
       STATE.save();
       this.updateStarsUI();
       
@@ -733,16 +775,15 @@ function loadAssessmentQuestion() {
   });
 
   // Speak prompt
-  setTimeout(() => {
+  safeSetTimeout(() => {
     speakAssessmentWord();
   }, 300);
 
   // Setup repeat button
   const repeatBtn = document.getElementById('assessment-repeat-speech-btn');
-  // Re-bind to clear old listeners
-  const newBtn = repeatBtn.cloneNode(true);
-  repeatBtn.replaceWith(newBtn);
-  newBtn.addEventListener('click', speakAssessmentWord);
+  if (repeatBtn) {
+    repeatBtn.onclick = speakAssessmentWord;
+  }
 }
 
 function speakAssessmentWord() {
@@ -751,9 +792,14 @@ function speakAssessmentWord() {
 }
 
 function handleAssessmentChoice(selectedCard, chosenWord, targetWord) {
+  if (selectedCard.dataset.answered) return;
+  
   // Prevent double click on other cards
   const cards = document.querySelectorAll('#assessment-options-container .word-card');
-  cards.forEach(c => c.style.pointerEvents = 'none');
+  cards.forEach(c => {
+    c.dataset.answered = 'true';
+    c.style.pointerEvents = 'none';
+  });
 
   const isCorrect = (chosenWord === targetWord);
   assessmentAnswers.push(isCorrect);
@@ -774,7 +820,7 @@ function handleAssessmentChoice(selectedCard, chosenWord, targetWord) {
   }
 
   // Advance
-  setTimeout(() => {
+  safeSetTimeout(() => {
     currentAssessmentIndex++;
     loadAssessmentQuestion();
   }, 1600);
@@ -792,7 +838,7 @@ function finishAssessment() {
   APP.navigateTo('screen-assessment-results');
   
   // Confetti/Win Sound
-  setTimeout(() => {
+  safeSetTimeout(() => {
     SOUNDS.playFanfare();
     SPEECH.speak(`Amazing job, ${STATE.playerName}! You found ${correctCount} words. You earned 10 stars! Let's play a game!`);
   }, 500);
@@ -879,20 +925,34 @@ function setupDashboard() {
     STATE.save();
   };
 
+  // Helper to prevent CSV Formula Injection
+  const escapeCsvCell = (val) => {
+    let str = String(val ?? '');
+    if (/^[=\+\-@\t\r]/.test(str)) {
+      str = "'" + str;
+    }
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+
   // Export CSV
   document.getElementById('db-export-csv').onclick = () => {
     let csv = 'Word,Correct Count,Incorrect Count,Status\n';
     wordPool.forEach(w => {
       const s = STATE.wordStats[w] || { correct: 0, incorrect: 0 };
       const status = STATE.getWordStatus(w);
-      csv += `"${w}",${s.correct},${s.incorrect},"${status}"\n`;
+      const safeWordCell = escapeCsvCell(w);
+      const safeStatusCell = escapeCsvCell(status);
+      const safeCorrect = (typeof s.correct === 'number' && Number.isFinite(s.correct)) ? s.correct : 0;
+      const safeIncorrect = (typeof s.incorrect === 'number' && Number.isFinite(s.incorrect)) ? s.incorrect : 0;
+      csv += `${safeWordCell},${safeCorrect},${safeIncorrect},${safeStatusCell}\n`;
     });
     
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.setAttribute("href", url);
-    link.setAttribute("download", `sight_word_progress_${STATE.playerName}.csv`);
+    const safeName = String(STATE.playerName).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 20) || 'Explorer';
+    link.setAttribute("download", `sight_word_progress_${safeName}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
@@ -940,6 +1000,7 @@ function setupDashboard() {
 // 8. BUBBLE POP GAME ENGINE
 let bubbleGameActive = false;
 let bubbleSpawnTimer = null;
+let bubbleAnimFrameId = null;
 let bubbleTargetWord = '';
 let bubbleEarnedStars = 0;
 let bubbleCorrectStreak = 0;
@@ -948,6 +1009,7 @@ let bubblesPoppedInLevel = 0;
 const BUBBLES_ON_SCREEN = [];
 
 function startGameBubblePop() {
+  stopGameBubblePop();
   bubbleGameActive = true;
   bubbleEarnedStars = 0;
   bubbleCorrectStreak = 0;
@@ -975,11 +1037,11 @@ function startGameBubblePop() {
   else if (STATE.difficulty === 'hard') spawnInterval = 1200;
   bubbleSpawnTimer = setInterval(spawnBubble, spawnInterval);
 
-  setTimeout(spawnBubble, 100);
-  setTimeout(spawnBubble, 800);
-  setTimeout(spawnBubble, 1500);
+  safeSetTimeout(spawnBubble, 100);
+  safeSetTimeout(spawnBubble, 800);
+  safeSetTimeout(spawnBubble, 1500);
 
-  requestAnimationFrame(updateBubblePhysics);
+  bubbleAnimFrameId = requestAnimationFrame(updateBubblePhysics);
 }
 
 function chooseNextBubbleTarget() {
@@ -1001,9 +1063,9 @@ function chooseNextBubbleTarget() {
   speakBubbleTarget();
 
   const repBtn = document.getElementById('bubble-repeat-btn');
-  const newBtn = repBtn.cloneNode(true);
-  repBtn.replaceWith(newBtn);
-  newBtn.addEventListener('click', speakBubbleTarget);
+  if (repBtn) {
+    repBtn.onclick = speakBubbleTarget;
+  }
 }
 
 function speakBubbleTarget() {
@@ -1082,17 +1144,20 @@ function updateBubblePhysics() {
     }
   }
 
-  requestAnimationFrame(updateBubblePhysics);
+  bubbleAnimFrameId = requestAnimationFrame(updateBubblePhysics);
 }
 
 function handleBubbleClick(bubbleEl, wordVal, speed) {
+  if (bubbleEl.dataset.popped) return;
+  bubbleEl.dataset.popped = 'true';
+
   SOUNDS.playPop();
   
   const isCorrect = (wordVal === bubbleTargetWord);
   STATE.recordAnswer(bubbleTargetWord, isCorrect);
   
   bubbleEl.classList.add('popped');
-  setTimeout(() => bubbleEl.remove(), 200);
+  safeSetTimeout(() => bubbleEl.remove(), 200);
 
   const trackIdx = BUBBLES_ON_SCREEN.findIndex(b => b.el === bubbleEl);
   if (trackIdx !== -1) {
@@ -1127,7 +1192,7 @@ function handleBubbleClick(bubbleEl, wordVal, speed) {
         APP.updateStarsUI();
         SPEECH.speak(`Hooray! You completed all 5 levels of Bubble Pop! You earned 10 bonus stars!`);
         showToast("🏆 You completed all 5 levels! +10 Bonus Stars! 🌟");
-        setTimeout(() => {
+        safeSetTimeout(() => {
           APP.navigateTo('screen-game-selection');
         }, 3000);
         return;
@@ -1141,7 +1206,7 @@ function handleBubbleClick(bubbleEl, wordVal, speed) {
   } else {
     bubbleCorrectStreak = 0;
     SOUNDS.playError();
-    setTimeout(() => {
+    safeSetTimeout(() => {
       speakBubbleTarget();
     }, 500);
   }
@@ -1152,6 +1217,10 @@ function stopGameBubblePop() {
   if (bubbleSpawnTimer) {
     clearInterval(bubbleSpawnTimer);
     bubbleSpawnTimer = null;
+  }
+  if (bubbleAnimFrameId) {
+    cancelAnimationFrame(bubbleAnimFrameId);
+    bubbleAnimFrameId = null;
   }
   BUBBLES_ON_SCREEN.forEach(b => b.el.remove());
   BUBBLES_ON_SCREEN.length = 0;
@@ -1231,6 +1300,9 @@ function speakSafariTarget() {
 }
 
 function handleSafariStoneChoice(stoneEl, wordVal) {
+  if (stoneEl.dataset.answered) return;
+  stoneEl.dataset.answered = 'true';
+
   const stones = document.querySelectorAll('.stone-btn');
   const isCorrect = (wordVal === safariTargetWord);
   
@@ -1245,16 +1317,16 @@ function handleSafariStoneChoice(stoneEl, wordVal) {
     
     const rect = stoneEl.getBoundingClientRect();
     const parentRect = document.getElementById('safari-canvas').getBoundingClientRect();
-    const targetLeft = rect.left - parentRect.left + (rect.width/2) - 40;
+    const relativeLeftPct = parentRect.width > 0 ? ((rect.left - parentRect.left + (rect.width / 2) - 40) / parentRect.width) * 100 : 50;
     
-    setTimeout(() => {
-      char.style.left = `${targetLeft}px`;
+    safeSetTimeout(() => {
+      char.style.left = `${Math.max(2, Math.min(85, relativeLeftPct))}%`;
       char.style.bottom = '42%';
     }, 100);
 
     SOUNDS.playChime();
     
-    setTimeout(() => {
+    safeSetTimeout(() => {
       char.classList.remove('jumping');
       safariLevelIndex++;
       safariEarnedStars += 2;
@@ -1267,7 +1339,7 @@ function handleSafariStoneChoice(stoneEl, wordVal) {
       if (safariLevelIndex >= 4) {
         finishSafariGame();
       } else {
-        setTimeout(() => {
+        safeSetTimeout(() => {
           char.style.left = '5%';
           char.style.bottom = '12%';
           generateSafariRound();
@@ -1278,7 +1350,8 @@ function handleSafariStoneChoice(stoneEl, wordVal) {
   } else {
     stoneEl.classList.add('incorrect');
     SOUNDS.playError();
-    setTimeout(() => {
+    safeSetTimeout(() => {
+      stoneEl.dataset.answered = '';
       speakSafariTarget();
     }, 500);
   }
@@ -1294,7 +1367,7 @@ function finishSafariGame() {
   
   document.getElementById('safari-stones-row').innerHTML = '<div class="canvas-instructions">You reached the end! Open the treasure box!</div>';
 
-  setTimeout(() => {
+  safeSetTimeout(() => {
     char.classList.remove('jumping');
     SOUNDS.playFanfare();
     SPEECH.speak("Hooray! You crossed the river! Click the box to open your prize!");
@@ -1315,7 +1388,7 @@ function finishSafariGame() {
       
       SPEECH.speak("Incredible job! Go play again or custom create in the Sticker Scene!");
       
-      setTimeout(() => {
+      safeSetTimeout(() => {
         APP.navigateTo('screen-game-selection');
       }, 3500);
     };
@@ -1372,7 +1445,7 @@ function generateUFORound() {
     container.appendChild(crystal);
   });
 
-  setTimeout(() => speakUFOTarget(), 400);
+  safeSetTimeout(() => speakUFOTarget(), 400);
 
   const repBtn = document.getElementById('ufo-repeat-btn');
   const newBtn = repBtn.cloneNode(true);
@@ -1385,6 +1458,9 @@ function speakUFOTarget() {
 }
 
 function handleUFOCrystalChoice(crystalEl, wordVal) {
+  if (crystalEl.dataset.answered) return;
+  crystalEl.dataset.answered = 'true';
+
   const crystals = document.querySelectorAll('.ufo-crystal');
   const isCorrect = (wordVal === ufoTargetWord);
   STATE.recordAnswer(ufoTargetWord, isCorrect);
@@ -1403,7 +1479,7 @@ function handleUFOCrystalChoice(crystalEl, wordVal) {
     APP.updateStarsUI();
     document.getElementById('ufo-earned-stars').textContent = ufoEarnedStars;
 
-    setTimeout(() => {
+    safeSetTimeout(() => {
       ray.classList.remove('active');
       if (ufoRoundIndex < 5) {
         ufoRoundIndex++;
@@ -1416,13 +1492,16 @@ function handleUFOCrystalChoice(crystalEl, wordVal) {
         APP.updateStarsUI();
         SPEECH.speak("Cosmic victory! You beamed up all 5 space crystals!");
         showToast("🛸 UFO Mission Complete! +10 Bonus Stars! 🌟");
-        setTimeout(() => APP.navigateTo('screen-game-selection'), 3000);
+        safeSetTimeout(() => APP.navigateTo('screen-game-selection'), 3000);
       }
     }, 1000);
   } else {
     SOUNDS.playError();
     crystalEl.style.opacity = '0.4';
-    setTimeout(() => speakUFOTarget(), 500);
+    safeSetTimeout(() => {
+      crystalEl.dataset.answered = '';
+      speakUFOTarget();
+    }, 500);
   }
 }
 
@@ -1500,19 +1579,19 @@ function handleMemoryCardClick(cardEl, word) {
       STATE.recordAnswer(word, true);
 
       if (memoryMatchedPairs >= 4) {
-        setTimeout(() => {
+        safeSetTimeout(() => {
           SOUNDS.playFanfare();
           STATE.stars += 10;
           STATE.save();
           APP.updateStarsUI();
           SPEECH.speak("Super Memory! You matched all pairs!");
           showToast("🃏 Memory Master! +10 Bonus Stars! 🌟");
-          setTimeout(() => APP.navigateTo('screen-game-selection'), 3000);
+          safeSetTimeout(() => APP.navigateTo('screen-game-selection'), 3000);
         }, 600);
       }
     } else {
       SOUNDS.playError();
-      setTimeout(() => {
+      safeSetTimeout(() => {
         c1.el.classList.remove('flipped');
         c2.el.classList.remove('flipped');
         memoryFlippedCards = [];
@@ -1565,7 +1644,7 @@ function generateDinoRound() {
     container.appendChild(egg);
   });
 
-  setTimeout(() => speakDinoTarget(), 400);
+  safeSetTimeout(() => speakDinoTarget(), 400);
 
   const repBtn = document.getElementById('dino-repeat-btn');
   const newBtn = repBtn.cloneNode(true);
@@ -1578,6 +1657,9 @@ function speakDinoTarget() {
 }
 
 function handleDinoEggChoice(eggEl, wordVal) {
+  if (eggEl.dataset.answered) return;
+  eggEl.dataset.answered = 'true';
+
   const eggs = document.querySelectorAll('.dino-egg');
   const isCorrect = (wordVal === dinoTargetWord);
   STATE.recordAnswer(dinoTargetWord, isCorrect);
@@ -1601,7 +1683,7 @@ function handleDinoEggChoice(eggEl, wordVal) {
     document.getElementById('dino-earned-stars').textContent = dinoEarnedStars;
     document.getElementById('dino-level-display').textContent = `Hatched: ${dinoHatchedCount}/5`;
 
-    setTimeout(() => {
+    safeSetTimeout(() => {
       if (dinoHatchedCount < 5) {
         generateDinoRound();
       } else {
@@ -1611,13 +1693,16 @@ function handleDinoEggChoice(eggEl, wordVal) {
         APP.updateStarsUI();
         SPEECH.speak("Roar! Fantastic job! You hatched 5 baby dinosaurs!");
         showToast("🥚 Jurassic Champion! +10 Bonus Stars! 🌟");
-        setTimeout(() => APP.navigateTo('screen-game-selection'), 3000);
+        safeSetTimeout(() => APP.navigateTo('screen-game-selection'), 3000);
       }
     }, 1200);
   } else {
     SOUNDS.playError();
     eggEl.style.opacity = '0.4';
-    setTimeout(() => speakDinoTarget(), 500);
+    safeSetTimeout(() => {
+      eggEl.dataset.answered = '';
+      speakDinoTarget();
+    }, 500);
   }
 }
 
@@ -1954,5 +2039,10 @@ function getActiveWordPool(includeDisabled = false) {
   const list = WORD_LISTS[key] || WORD_LISTS['kindergarten-easy'];
   if (includeDisabled) return list;
   // Exclude words that are blocked by parent
-  return list.filter(w => !STATE.disabledWords[w]);
+  const filtered = list.filter(w => !STATE.disabledWords[w]);
+  if (filtered.length < 5) {
+    // Return full list if disabled list leaves fewer than 5 words to prevent game breaks
+    return list;
+  }
+  return filtered;
 }
