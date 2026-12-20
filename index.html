@@ -205,8 +205,93 @@
             <p>You unlocked <span class="highlight-gold">+10 Stars</span>! You can now spend them on stickers!</p>
           </div>
           <div class="actions-row">
+            <button id="results-goto-skills-test" class="btn btn-gold btn-lg hide">Too Easy? Level Up! 🏆</button>
             <button id="results-goto-games" class="btn btn-primary btn-lg">Go to Games! 🎮</button>
             <button id="results-goto-stickers" class="btn btn-secondary btn-lg">Sticker Book! 🎨</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 6B: Skills Test Initializer (Level Up Challenge) -->
+      <section id="screen-skills-test-init" class="game-screen">
+        <div class="card-dialog skills-init-dialog animate-pop">
+          <div class="skills-init-top">
+            <button id="skills-init-back-btn" class="btn btn-secondary btn-sm">← Back to Hub</button>
+          </div>
+          <h2 class="text-center">🏆 Level Up Skills Test!</h2>
+          <p class="dialog-text text-center">Already know these words? Score <strong>8 out of 10</strong> to jump up to the next level!</p>
+
+          <div class="skills-choice-grid">
+            <div class="skills-option-card" id="skills-option-vocab">
+              <div class="skills-option-icon">📚</div>
+              <h3>Next Word Level</h3>
+              <div class="skills-progression">
+                <span id="skills-vocab-from">Kindergarten Standard</span> → <span id="skills-vocab-to">Kindergarten Advanced</span>
+              </div>
+              <p id="skills-vocab-desc">Test 10 words from your current list to move up.</p>
+              <button id="start-skills-vocab-btn" class="btn btn-primary">Start Word Test 🚀</button>
+            </div>
+
+            <div class="skills-option-card" id="skills-option-difficulty">
+              <div class="skills-option-icon">⚡</div>
+              <h3>Faster Gameplay</h3>
+              <div class="skills-progression">
+                <span id="skills-diff-from">Easy</span> → <span id="skills-diff-to">Medium</span>
+              </div>
+              <p id="skills-diff-desc">Try faster speech and more choices.</p>
+              <button id="start-skills-diff-btn" class="btn btn-secondary">Start Speed Test ⚡</button>
+            </div>
+          </div>
+
+          <div class="skills-max-box hide text-center" id="skills-max-box">
+            <p class="dialog-text">🎉 Amazing! You've reached the top level on this track! Keep your skills sharp with a Master Review!</p>
+            <button id="start-skills-master-btn" class="btn btn-gold">Start Master Review 🌟</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 6C: Skills Test Gameplay -->
+      <section id="screen-skills-test" class="game-screen">
+        <div class="game-layout">
+          <div class="game-header">
+            <button id="skills-exit-btn" class="btn btn-secondary btn-sm">← Exit</button>
+            <div class="level-indicator-pill" id="skills-goal-pill">🏆 Level Up</div>
+            <div class="word-speak-prompt">
+              <button id="skills-repeat-speech-btn" class="speech-repeat-btn" aria-label="Repeat Word" title="Repeat Word">🔊 Listen Again</button>
+            </div>
+            <div class="progress-container">
+              <div class="progress-bar-fill" id="skills-progress-bar" style="width: 0%"></div>
+            </div>
+            <span id="skills-q-count">Word 1 of 10</span>
+            <div class="score-stars-display">
+              ✓ <span id="skills-live-score">0</span>
+            </div>
+          </div>
+
+          <div class="cards-layout" id="skills-options-container">
+            <!-- Dynamically injected word cards -->
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 6D: Skills Test Results -->
+      <section id="screen-skills-test-results" class="game-screen">
+        <div class="results-dialog text-center card-dialog animate-pop">
+          <div class="celebration-graphics" id="skills-result-graphics">🎉🏆🚀</div>
+          <h2 id="skills-result-title">Level Up Unlocked!</h2>
+          <div class="skills-result-badge hide" id="skills-result-badge"></div>
+          <p class="dialog-text" id="skills-result-message"></p>
+          <div class="skills-missed-box hide" id="skills-missed-words-box">
+            <p class="skills-missed-label">Words to practice:</p>
+            <div class="skills-missed-chips" id="skills-missed-chips"></div>
+          </div>
+          <div class="prize-unlocked">
+            <div class="prize-chest-icon animate-bounce-slow" id="skills-prize-icon">🎁</div>
+            <p id="skills-prize-text"></p>
+          </div>
+          <div class="actions-row">
+            <button id="skills-results-next-test" class="btn btn-gold btn-lg">Jump Up Again! 🚀</button>
+            <button id="skills-results-goto-games" class="btn btn-primary btn-lg">Play Games! 🎮</button>
           </div>
         </div>
       </section>
@@ -215,6 +300,14 @@
       <section id="screen-game-selection" class="game-screen">
         <div class="hub-container">
           <h2 class="section-title">Where to next, <span id="hub-player-name">Explorer</span>?</h2>
+
+          <div class="level-status-banner">
+            <div class="level-badges">
+              <span class="level-badge">📚 <span id="hub-vocab-level">Kindergarten Standard</span></span>
+              <span class="level-badge">⚡ <span id="hub-difficulty-level">Easy</span></span>
+            </div>
+            <button id="hub-goto-skills-test" class="btn btn-gold">🏆 Level Up Test!</button>
+          </div>
           
           <div class="hub-grid">
             <!-- Game 1: Bubble Pop -->

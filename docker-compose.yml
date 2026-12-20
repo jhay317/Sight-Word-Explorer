@@ -1,0 +1,19 @@
+name: ws-sight-word-game
+
+services:
+  sight-word-game:
+    build: .
+    container_name: app-sight-word-game
+    ports:
+      - "${PORT:-8122}:80"
+    labels:
+      com.workspace.project: "Sight Word Game"
+      com.workspace.project_id: "sight-word-game"
+      com.workspace.role: "app"
+      com.workspace.category: "Education & Games"
+      com.workspace.port: "8122"
+      com.workspace.type: "web"
+      com.workspace.python: "N/A (Static PWA)"
+      com.workspace.github: "https://github.com/jhay317/Sight-Word-Explorer"
+    restart: unless-stopped
+

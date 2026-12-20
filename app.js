@@ -95,6 +95,45 @@ const WORD_LISTS = {
   ]
 };
 
+// Progression metadata for Level Up Skills Tests
+const VOCAB_LEVEL_META = {
+  'kindergarten-easy': { label: 'Kindergarten Standard', shortLabel: 'K Standard', next: 'kindergarten-hard' },
+  'kindergarten-hard': { label: 'Kindergarten Advanced', shortLabel: 'K Advanced', next: 'dolch-first-grade' },
+  'dolch-first-grade': { label: 'First Grade (Dolch 1st)', shortLabel: '1st Grade', next: 'dolch-second-grade' },
+  'dolch-second-grade': { label: 'Second Grade (Dolch 2nd)', shortLabel: '2nd Grade', next: 'dolch-third-grade' },
+  'dolch-third-grade': { label: 'Third Grade (Dolch 3rd)', shortLabel: '3rd Grade', next: null },
+  'dolch-nouns': { label: 'Dolch Nouns', shortLabel: 'Nouns', next: 'dolch-first-grade' },
+  'fry-first-100': { label: 'Fry First 100 Words', shortLabel: 'Fry 100', next: 'fry-second-100' },
+  'fry-second-100': { label: 'Fry Second 100 Words', shortLabel: 'Fry 200', next: 'fry-third-100' },
+  'fry-third-100': { label: 'Fry Third 100 Words', shortLabel: 'Fry 300', next: null }
+};
+
+const DIFFICULTY_LEVEL_META = {
+  'easy': {
+    label: 'Easy',
+    next: 'medium',
+    choices: 3,
+    speechRate: 0.82,
+    desc: 'Slower speech and 3 choices per word.'
+  },
+  'medium': {
+    label: 'Medium',
+    next: 'hard',
+    choices: 4,
+    speechRate: 0.92,
+    desc: 'Normal speech speed and 4 choices per word.'
+  },
+  'hard': {
+    label: 'Hard',
+    next: null,
+    choices: 5,
+    speechRate: 1.02,
+    desc: 'Faster speech speed and 5 choices per word.'
+  }
+};
+
+const SKILLS_TEST_PASS_RATIO = 0.8;
+
 // Available stickers database (35+ stickers across 6 categories with tiered pricing)
 const STICKER_DATABASE = [
   // Space stickers
@@ -409,7 +448,7 @@ class SpeechEngine {
                  voices[0];
   }
 
-  speak(text, onEndCallback = null) {
+  speak(text, onEndCallback = null, rateOverride = null) {
     if (!STATE.audioEnabled || !this.synth) {
       if (onEndCallback) onEndCallback();
       return;
@@ -423,10 +462,15 @@ class SpeechEngine {
       utterance.voice = this.voice;
     }
     
-    // Children standard setup: rate paced by difficulty, higher pitch
+    // Children standard setup: rate paced by difficulty (or override for tests), higher pitch
     let rate = 0.82;
-    if (STATE.difficulty === 'medium') rate = 0.92;
-    else if (STATE.difficulty === 'hard') rate = 1.02;
+    if (typeof rateOverride === 'number' && Number.isFinite(rateOverride)) {
+      rate = rateOverride;
+    } else if (STATE.difficulty === 'medium') {
+      rate = 0.92;
+    } else if (STATE.difficulty === 'hard') {
+      rate = 1.02;
+    }
     utterance.rate = rate;
     utterance.pitch = STATE.voiceKidPitch ? 1.35 : 1.0; 
     
@@ -504,9 +548,18 @@ class AppController {
       case 'screen-assessment':
         startAssessmentFlow();
         break;
+
+      case 'screen-skills-test-init':
+        setupSkillsTestInitScreen();
+        break;
+
+      case 'screen-skills-test':
+        startSkillsTestFlow();
+        break;
         
       case 'screen-game-selection':
         document.getElementById('hub-player-name').textContent = STATE.playerName;
+        updateHubLevelBanner();
         SPEECH.speak("Where do you want to go next? Choose a game or make a sticker scene!");
         break;
         
@@ -657,6 +710,29 @@ class AppController {
     // Start Assessment Challenge
     document.getElementById('start-assessment-btn').addEventListener('click', () => {
       this.navigateTo('screen-assessment');
+    });
+
+    // Skills Test Navigation Events
+    document.getElementById('hub-goto-skills-test').addEventListener('click', () => {
+      this.navigateTo('screen-skills-test-init');
+    });
+    document.getElementById('skills-init-back-btn').addEventListener('click', () => {
+      this.navigateTo('screen-game-selection');
+    });
+    document.getElementById('skills-exit-btn').addEventListener('click', () => {
+      this.navigateTo('screen-game-selection');
+    });
+    document.getElementById('start-skills-vocab-btn').addEventListener('click', () => {
+      skillsTestConfig.mode = 'vocab';
+      this.navigateTo('screen-skills-test');
+    });
+    document.getElementById('start-skills-diff-btn').addEventListener('click', () => {
+      skillsTestConfig.mode = 'difficulty';
+      this.navigateTo('screen-skills-test');
+    });
+    document.getElementById('start-skills-master-btn').addEventListener('click', () => {
+      skillsTestConfig.mode = 'master';
+      this.navigateTo('screen-skills-test');
     });
 
     // Hub Click Events
@@ -844,12 +920,362 @@ function finishAssessment() {
   }, 500);
 
   // Handle results page button navigations
+  const levelUpBtn = document.getElementById('results-goto-skills-test');
+  if (levelUpBtn) {
+    const canUpgradeVocab = Boolean(VOCAB_LEVEL_META[STATE.activeListKey]?.next);
+    const canUpgradeDiff = Boolean(DIFFICULTY_LEVEL_META[STATE.difficulty]?.next);
+    const highScore = correctCount >= Math.ceil(assessmentQuestions.length * SKILLS_TEST_PASS_RATIO);
+    if (highScore && (canUpgradeVocab || canUpgradeDiff)) {
+      levelUpBtn.classList.remove('hide');
+      levelUpBtn.onclick = () => {
+        APP.navigateTo('screen-skills-test-init');
+      };
+    } else {
+      levelUpBtn.classList.add('hide');
+    }
+  }
   document.getElementById('results-goto-games').onclick = () => {
     APP.navigateTo('screen-game-selection');
   };
   document.getElementById('results-goto-stickers').onclick = () => {
     APP.navigateTo('screen-stickers');
   };
+}
+
+// 6B. LEVEL UP SKILLS TEST ENGINE
+let skillsTestConfig = {
+  mode: 'vocab', // 'vocab' | 'difficulty' | 'master'
+  targetKey: null,
+  choiceCount: 4,
+  speechRate: null,
+  goalLabel: ''
+};
+let skillsQuestions = [];
+let skillsCurrentIndex = 0;
+let skillsCorrectCount = 0;
+let skillsMissedWords = [];
+
+function updateHubLevelBanner() {
+  const vocabMeta = VOCAB_LEVEL_META[STATE.activeListKey] || { label: STATE.activeListKey, next: null };
+  const diffMeta = DIFFICULTY_LEVEL_META[STATE.difficulty] || { label: STATE.difficulty, next: null };
+
+  const vocabEl = document.getElementById('hub-vocab-level');
+  const diffEl = document.getElementById('hub-difficulty-level');
+  const testBtn = document.getElementById('hub-goto-skills-test');
+
+  if (vocabEl) vocabEl.textContent = vocabMeta.label;
+  if (diffEl) diffEl.textContent = diffMeta.label;
+  if (testBtn) {
+    if (!vocabMeta.next && !diffMeta.next) {
+      testBtn.textContent = '🏆 Master Challenge!';
+    } else {
+      testBtn.textContent = '🏆 Level Up Test!';
+    }
+  }
+}
+
+function setupSkillsTestInitScreen() {
+  const vocabMeta = VOCAB_LEVEL_META[STATE.activeListKey] || { label: STATE.activeListKey, shortLabel: STATE.activeListKey, next: null };
+  const diffMeta = DIFFICULTY_LEVEL_META[STATE.difficulty] || { label: STATE.difficulty, next: null };
+
+  const vocabCard = document.getElementById('skills-option-vocab');
+  const vocabFrom = document.getElementById('skills-vocab-from');
+  const vocabTo = document.getElementById('skills-vocab-to');
+  const vocabDesc = document.getElementById('skills-vocab-desc');
+  const vocabBtn = document.getElementById('start-skills-vocab-btn');
+
+  vocabFrom.textContent = vocabMeta.label;
+  if (vocabMeta.next) {
+    const nextVocab = VOCAB_LEVEL_META[vocabMeta.next];
+    vocabCard.classList.remove('maxed');
+    vocabTo.textContent = nextVocab.label;
+    vocabDesc.textContent = 'Score 8/10 on words from your current list to unlock the next word level!';
+    vocabBtn.disabled = false;
+    vocabBtn.textContent = 'Start Word Test 🚀';
+  } else {
+    vocabCard.classList.add('maxed');
+    vocabTo.textContent = 'Top Level! 👑';
+    vocabDesc.textContent = 'You reached the highest word list in this track!';
+    vocabBtn.disabled = true;
+    vocabBtn.textContent = 'Max Level Reached';
+  }
+
+  const diffCard = document.getElementById('skills-option-difficulty');
+  const diffFrom = document.getElementById('skills-diff-from');
+  const diffTo = document.getElementById('skills-diff-to');
+  const diffDesc = document.getElementById('skills-diff-desc');
+  const diffBtn = document.getElementById('start-skills-diff-btn');
+
+  diffFrom.textContent = diffMeta.label;
+  if (diffMeta.next) {
+    const nextDiff = DIFFICULTY_LEVEL_META[diffMeta.next];
+    diffCard.classList.remove('maxed');
+    diffTo.textContent = nextDiff.label;
+    diffDesc.textContent = `Try ${nextDiff.choices} choices and ${nextDiff.label.toLowerCase()} speech speed to level up!`;
+    diffBtn.disabled = false;
+    diffBtn.textContent = 'Start Speed Test ⚡';
+  } else {
+    diffCard.classList.add('maxed');
+    diffTo.textContent = 'Top Speed! 👑';
+    diffDesc.textContent = 'You already play at the fastest difficulty!';
+    diffBtn.disabled = true;
+    diffBtn.textContent = 'Max Speed Reached';
+  }
+
+  const maxBox = document.getElementById('skills-max-box');
+  if (!vocabMeta.next && !diffMeta.next) {
+    maxBox.classList.remove('hide');
+    SPEECH.speak('You reached the top level! Try the Master Review challenge to earn bonus stars!');
+  } else {
+    maxBox.classList.add('hide');
+    SPEECH.speak('Ready to level up? Pick a test and get 8 out of 10 right to jump ahead!');
+  }
+}
+
+function startSkillsTestFlow() {
+  const vocabMeta = VOCAB_LEVEL_META[STATE.activeListKey];
+  const diffMeta = DIFFICULTY_LEVEL_META[STATE.difficulty];
+
+  if (skillsTestConfig.mode === 'vocab') {
+    const nextKey = vocabMeta ? vocabMeta.next : null;
+    if (!nextKey) {
+      APP.navigateTo('screen-skills-test-init');
+      return;
+    }
+    skillsTestConfig.targetKey = nextKey;
+    skillsTestConfig.choiceCount = STATE.difficulty === 'hard' ? 5 : 4;
+    skillsTestConfig.speechRate = null;
+    skillsTestConfig.goalLabel = `📚 To ${VOCAB_LEVEL_META[nextKey].shortLabel}`;
+  } else if (skillsTestConfig.mode === 'difficulty') {
+    const nextKey = diffMeta ? diffMeta.next : null;
+    if (!nextKey) {
+      APP.navigateTo('screen-skills-test-init');
+      return;
+    }
+    const nextDiff = DIFFICULTY_LEVEL_META[nextKey];
+    skillsTestConfig.targetKey = nextKey;
+    skillsTestConfig.choiceCount = nextDiff.choices;
+    skillsTestConfig.speechRate = nextDiff.speechRate;
+    skillsTestConfig.goalLabel = `⚡ To ${nextDiff.label} Speed`;
+  } else {
+    skillsTestConfig.targetKey = null;
+    skillsTestConfig.choiceCount = 5;
+    skillsTestConfig.speechRate = DIFFICULTY_LEVEL_META.hard.speechRate;
+    skillsTestConfig.goalLabel = '🌟 Master Review';
+  }
+
+  const wordPool = getActiveWordPool();
+  if (wordPool.length < skillsTestConfig.choiceCount) {
+    showToast('Word list is too short for this test.');
+    APP.navigateTo('screen-skills-test-init');
+    return;
+  }
+
+  // Prioritize unmastered words first so words learned outside the app are verified
+  const unmastered = wordPool.filter(w => STATE.getWordStatus(w) !== 'mastered').sort(() => 0.5 - Math.random());
+  const mastered = wordPool.filter(w => STATE.getWordStatus(w) === 'mastered').sort(() => 0.5 - Math.random());
+  const sampleCount = Math.min(10, wordPool.length);
+  const targetWords = [...unmastered, ...mastered].slice(0, sampleCount);
+
+  skillsQuestions = targetWords.map(word => {
+    const distractors = wordPool
+      .filter(w => w !== word)
+      .sort(() => 0.5 - Math.random())
+      .slice(0, skillsTestConfig.choiceCount - 1);
+    const options = [word, ...distractors].sort(() => 0.5 - Math.random());
+    return { target: word, options };
+  });
+
+  skillsCurrentIndex = 0;
+  skillsCorrectCount = 0;
+  skillsMissedWords = [];
+
+  document.getElementById('skills-goal-pill').textContent = skillsTestConfig.goalLabel;
+  document.getElementById('skills-live-score').textContent = '0';
+
+  loadSkillsQuestion();
+}
+
+function loadSkillsQuestion() {
+  if (skillsCurrentIndex >= skillsQuestions.length) {
+    finishSkillsTest();
+    return;
+  }
+
+  const q = skillsQuestions[skillsCurrentIndex];
+
+  document.getElementById('skills-q-count').textContent = `Word ${skillsCurrentIndex + 1} of ${skillsQuestions.length}`;
+  document.getElementById('skills-progress-bar').style.width = `${(skillsCurrentIndex / skillsQuestions.length) * 100}%`;
+  document.getElementById('skills-live-score').textContent = String(skillsCorrectCount);
+
+  const container = document.getElementById('skills-options-container');
+  container.className = `cards-layout options-${q.options.length}`;
+  container.innerHTML = '';
+
+  q.options.forEach(word => {
+    const card = document.createElement('div');
+    card.className = 'word-card';
+    card.textContent = word;
+    card.addEventListener('click', () => handleSkillsChoice(card, word, q.target));
+    container.appendChild(card);
+  });
+
+  const repeatBtn = document.getElementById('skills-repeat-speech-btn');
+  if (repeatBtn) {
+    repeatBtn.onclick = speakSkillsWord;
+  }
+
+  safeSetTimeout(() => {
+    if (APP.currentScreen !== 'screen-skills-test') return;
+    speakSkillsWord();
+  }, 300);
+}
+
+function speakSkillsWord() {
+  const q = skillsQuestions[skillsCurrentIndex];
+  if (!q) return;
+  SPEECH.speak(`Find the word, ${q.target}`, null, skillsTestConfig.speechRate);
+}
+
+function handleSkillsChoice(selectedCard, chosenWord, targetWord) {
+  if (selectedCard.dataset.answered) return;
+
+  const cards = document.querySelectorAll('#skills-options-container .word-card');
+  cards.forEach(c => {
+    c.dataset.answered = 'true';
+    c.style.pointerEvents = 'none';
+  });
+
+  const isCorrect = (chosenWord === targetWord);
+  STATE.recordAnswer(targetWord, isCorrect);
+
+  if (isCorrect) {
+    skillsCorrectCount++;
+    document.getElementById('skills-live-score').textContent = String(skillsCorrectCount);
+    selectedCard.classList.add('correct-feedback');
+    SOUNDS.playChime();
+  } else {
+    skillsMissedWords.push(targetWord);
+    selectedCard.classList.add('incorrect-feedback');
+    cards.forEach(c => {
+      if (c.textContent === targetWord) {
+        c.classList.add('correct-feedback');
+      }
+    });
+    SOUNDS.playError();
+  }
+
+  safeSetTimeout(() => {
+    if (APP.currentScreen !== 'screen-skills-test') return;
+    skillsCurrentIndex++;
+    loadSkillsQuestion();
+  }, 1400);
+}
+
+function finishSkillsTest() {
+  const total = skillsQuestions.length;
+  const passThreshold = Math.ceil(total * SKILLS_TEST_PASS_RATIO);
+  const passed = skillsCorrectCount >= passThreshold;
+
+  const prevVocabLabel = (VOCAB_LEVEL_META[STATE.activeListKey] || { label: STATE.activeListKey }).label;
+  const prevDiffLabel = (DIFFICULTY_LEVEL_META[STATE.difficulty] || { label: STATE.difficulty }).label;
+  let badgeText = '';
+
+  if (passed) {
+    if (skillsTestConfig.mode === 'vocab' && skillsTestConfig.targetKey) {
+      STATE.activeListKey = skillsTestConfig.targetKey;
+      const nextLabel = VOCAB_LEVEL_META[skillsTestConfig.targetKey].label;
+      badgeText = `📚 ${prevVocabLabel} → ${nextLabel}`;
+    } else if (skillsTestConfig.mode === 'difficulty' && skillsTestConfig.targetKey) {
+      STATE.difficulty = skillsTestConfig.targetKey;
+      const nextLabel = DIFFICULTY_LEVEL_META[skillsTestConfig.targetKey].label;
+      badgeText = `⚡ ${prevDiffLabel} → ${nextLabel}`;
+    } else {
+      badgeText = '👑 Master Review Complete!';
+    }
+    STATE.stars += 15;
+  } else {
+    STATE.stars += 5;
+  }
+
+  STATE.save();
+  APP.updateStarsUI();
+
+  const graphicsEl = document.getElementById('skills-result-graphics');
+  const titleEl = document.getElementById('skills-result-title');
+  const badgeEl = document.getElementById('skills-result-badge');
+  const msgEl = document.getElementById('skills-result-message');
+  const missedBox = document.getElementById('skills-missed-words-box');
+  const missedChips = document.getElementById('skills-missed-chips');
+  const prizeText = document.getElementById('skills-prize-text');
+  const nextTestBtn = document.getElementById('skills-results-next-test');
+  const gamesBtn = document.getElementById('skills-results-goto-games');
+
+  if (passed) {
+    graphicsEl.textContent = '🎉🏆🚀';
+    titleEl.textContent = skillsTestConfig.mode === 'master' ? 'Master Review Complete!' : 'Level Up Unlocked!';
+    badgeEl.textContent = badgeText;
+    badgeEl.classList.remove('hide');
+    msgEl.textContent = `Awesome work, ${STATE.playerName}! You got ${skillsCorrectCount} out of ${total} right!`;
+    prizeText.textContent = 'You earned +15 Bonus Stars! ⭐';
+  } else {
+    graphicsEl.textContent = '💪🌟📚';
+    titleEl.textContent = 'Great Try! Keep Practicing!';
+    badgeEl.classList.add('hide');
+    msgEl.textContent = `You got ${skillsCorrectCount} out of ${total}. You need ${passThreshold} right to jump up a level—you're so close!`;
+    prizeText.textContent = 'You earned +5 Effort Stars! ⭐';
+  }
+
+  missedChips.innerHTML = '';
+  if (skillsMissedWords.length > 0) {
+    skillsMissedWords.forEach(w => {
+      const chip = document.createElement('span');
+      chip.className = 'skills-missed-chip';
+      chip.textContent = w;
+      missedChips.appendChild(chip);
+    });
+    missedBox.classList.remove('hide');
+  } else {
+    missedBox.classList.add('hide');
+  }
+
+  const canUpgradeAgain = Boolean(VOCAB_LEVEL_META[STATE.activeListKey]?.next) || Boolean(DIFFICULTY_LEVEL_META[STATE.difficulty]?.next);
+  if (passed && canUpgradeAgain) {
+    nextTestBtn.classList.remove('hide');
+    nextTestBtn.textContent = 'Jump Up Again! 🚀';
+    nextTestBtn.onclick = () => {
+      APP.navigateTo('screen-skills-test-init');
+    };
+  } else if (passed && !canUpgradeAgain) {
+    nextTestBtn.classList.add('hide');
+  } else {
+    nextTestBtn.classList.remove('hide');
+    nextTestBtn.textContent = 'Try Again 🔄';
+    nextTestBtn.onclick = () => {
+      APP.navigateTo('screen-skills-test');
+    };
+  }
+
+  gamesBtn.onclick = () => {
+    APP.navigateTo('screen-game-selection');
+  };
+
+  APP.navigateTo('screen-skills-test-results');
+
+  safeSetTimeout(() => {
+    if (APP.currentScreen !== 'screen-skills-test-results') return;
+    if (passed) {
+      SOUNDS.playFanfare();
+      if (skillsTestConfig.mode === 'master') {
+        SPEECH.speak(`Amazing job ${STATE.playerName}! You got ${skillsCorrectCount} out of ${total} on the Master Review and earned 15 stars!`);
+      } else {
+        SPEECH.speak(`Hooray ${STATE.playerName}! You got ${skillsCorrectCount} out of ${total} and leveled up! You earned 15 bonus stars!`);
+      }
+    } else {
+      SOUNDS.playChime();
+      SPEECH.speak(`Great try ${STATE.playerName}! You got ${skillsCorrectCount} out of ${total}. You earned 5 stars for practicing! You can try again anytime.`);
+    }
+  }, 450);
 }
 
 // 7. PARENT DASHBOARD MANAGER

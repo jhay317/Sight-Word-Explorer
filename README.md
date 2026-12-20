@@ -36,6 +36,14 @@ The application is optimized to run smoothly on low-resource environments such a
 *   Starts with an initial assessment challenge to gauge the child's starting point.
 *   Determines which words the explorer already knows and updates their learning path accordingly.
 
+### 🏆 Level Up Skills Test
+*   Accessible directly from the **Game Selection Hub** banner (`🏆 Level Up Test!`) — no Parent Gate needed — or from the Discovery Assessment results screen when scoring 8/10 or higher.
+*   Lets learners who have been practicing words outside the game prove mastery and jump up a level on their own:
+    *   **Next Word Level**: Tests 10 words from the current vocabulary list (prioritizing unmastered words). Scoring **≥ 8/10** advances along the Dolch (`Pre-Primer → Primer → 1st → 2nd → 3rd Grade`, `Nouns → 1st Grade`) or Fry (`First 100 → Second 100 → Third 100`) track.
+    *   **Faster Gameplay**: Tests 10 words using the next difficulty tier's choice count and speech speed (`Easy → Medium → Hard`). Scoring **≥ 8/10** promotes gameplay difficulty.
+    *   **Master Review**: Available for bonus stars once both tracks are maxed out.
+*   Awards **+15 Bonus Stars** on pass (with a **Jump Up Again!** option to skip multiple levels) or **+5 Effort Stars** plus practice word chips on a retry.
+
 ### 📊 Parent & Teacher Dashboard
 Securely locked behind a mathematical gateway to prevent accidental modification by kids, the dashboard provides:
 *   **Vocabulary Selection**: Switch active lists between:
@@ -76,7 +84,7 @@ Sight Word Explorer is built with a lightweight, modern, and dependency-free sta
     *   **SoundSynth Engine**: Implements the **Web Audio API** to generate sound effects procedurally. This guarantees sound effects work 100% offline without downloading audio files.
     *   **Speech Engine**: Utilizes the **Web Speech API** (`window.speechSynthesis`) to pronounce words aloud, adjusting pitch settings for child-friendly audio.
     *   **Drag-and-Drop Handler**: Multi-touch and mouse event handlers that support drag, drop, multi-touch gesture scale, and rotate functionality for stickers.
-*   **Service Worker (`sw.js`)**: Cache version `v5` servicing assets (`index.html`, `styles.css`, `app.js`, `manifest.json`, `logo.png`) locally for a 100% offline-first PWA experience.
+*   **Service Worker (`sw.js`)**: Cache version `v6` servicing assets (`index.html`, `styles.css`, `app.js`, `manifest.json`, `logo.png`) locally for a 100% offline-first PWA experience.
 
 ---
 

@@ -290,6 +290,27 @@ body {
   border-bottom: 2px solid #0e7490;
 }
 
+.btn-gold {
+  background: var(--color-gold);
+  color: white;
+  box-shadow: 0 8px 0px #b45309;
+  border-bottom: 8px solid #b45309;
+}
+.btn-gold:hover {
+  transform: translateY(-2px);
+  background: #d97706;
+}
+.btn-gold:active {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0px #92400e;
+  border-bottom: 2px solid #92400e;
+}
+.btn-gold:disabled, .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
 .btn-lg {
   font-size: 24px;
   padding: 16px 36px;
@@ -854,33 +875,194 @@ input:focus, select:focus {
   flex: 1;
 }
 
+/* Skills Test Screens */
+#screen-skills-test-init,
+#screen-skills-test-results {
+  justify-content: flex-start;
+  align-items: center;
+}
+.skills-init-dialog {
+  max-width: 720px;
+  padding: 28px 32px;
+}
+.skills-init-top {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 10px;
+}
+.skills-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 10px;
+}
+.skills-option-card {
+  background: #f8fafc;
+  border: 3px solid #e2e8f0;
+  border-radius: var(--border-radius-md);
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+.skills-option-card:hover:not(.maxed) {
+  transform: translateY(-4px);
+  border-color: var(--color-primary-light);
+  box-shadow: var(--shadow-md);
+}
+.skills-option-card.maxed {
+  opacity: 0.65;
+  background: #f1f5f9;
+}
+.skills-option-icon {
+  font-size: 42px;
+  line-height: 1;
+}
+.skills-option-card h3 {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-dark);
+}
+.skills-option-card p {
+  font-size: 14px;
+  color: var(--text-gray);
+  line-height: 1.35;
+  flex-grow: 1;
+}
+.skills-option-card button {
+  width: 100%;
+  font-size: 16px;
+  padding: 10px 16px;
+}
+.skills-progression,
+.skills-result-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: #fef3c7;
+  border: 2px solid #f59e0b;
+  color: #92400e;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.skills-result-badge {
+  margin: 12px auto 14px;
+  font-size: 16px;
+  padding: 8px 18px;
+  background: #dcfce7;
+  border-color: #10b981;
+  color: #065f46;
+}
+.skills-max-box {
+  margin-top: 20px;
+  padding: 16px 20px;
+  background: #fef9c3;
+  border: 2px dashed #f59e0b;
+  border-radius: var(--border-radius-md);
+}
+.skills-max-box .dialog-text {
+  margin-bottom: 14px;
+  font-size: 16px;
+}
+.skills-missed-box {
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: #fff7ed;
+  border: 2px solid #fdba74;
+  border-radius: var(--border-radius-md);
+}
+.skills-missed-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #9a3412;
+  margin-bottom: 8px;
+}
+.skills-missed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.skills-missed-chip {
+  background: white;
+  border: 2px solid #fb923c;
+  color: #9a3412;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+#screen-skills-test .game-header {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 /* Game Selection Hub Screen */
 #screen-game-selection {
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
 }
 .section-title {
   text-align: center;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 800;
   color: #4c1d95;
-  margin-bottom: 30px;
+  margin-bottom: 14px;
 }
 .hub-container {
   width: 100%;
-  max-width: 900px;
+  max-width: 980px;
+  margin: auto;
+}
+.level-status-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  margin-bottom: 18px;
+  border-radius: var(--border-radius-md);
+  background: rgba(255, 255, 255, 0.92);
+  border: 3px solid #fde047;
+  box-shadow: var(--shadow-md);
+  flex-wrap: wrap;
+}
+.level-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-primary-light);
+  color: #4c1d95;
+  border: 2px solid #ddd6fe;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
 }
 .hub-grid {
-  display: flex;
-  justify-content: center;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
   width: 100%;
 }
 .hub-card {
   background: white;
   border-radius: var(--border-radius-lg);
-  padding: 30px 20px;
-  flex: 1;
+  padding: 18px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -889,39 +1071,39 @@ input:focus, select:focus {
   border: 4px solid #f1f5f9;
   transition: all 0.2s;
   cursor: pointer;
-  gap: 12px;
+  gap: 8px;
 }
 .hub-card:hover {
-  transform: translateY(-8px);
+  transform: translateY(-6px);
   box-shadow: var(--shadow-lg);
   border-color: var(--color-primary-light);
 }
 .hub-card-icon {
-  font-size: 60px;
-  width: 100px;
-  height: 100px;
+  font-size: 42px;
+  width: 72px;
+  height: 72px;
   background: #f8fafc;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
   transition: transform 0.3s;
 }
 .hub-card:hover .hub-card-icon {
-  transform: scale(1.15) rotate(5deg);
+  transform: scale(1.12) rotate(5deg);
 }
 .hub-card h3 {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
   color: var(--text-dark);
 }
 .hub-card p {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-gray);
   flex-grow: 1;
-  line-height: 1.4;
-  margin-bottom: 12px;
+  line-height: 1.35;
+  margin-bottom: 6px;
 }
 .hub-card button {
   width: 100%;
@@ -1814,9 +1996,16 @@ input:focus, select:focus {
     grid-template-columns: 1fr;
   }
   .hub-grid {
-    flex-direction: column;
-    align-items: center;
+    grid-template-columns: 1fr;
+    justify-items: center;
     gap: 15px;
+  }
+  .level-status-banner {
+    justify-content: center;
+    text-align: center;
+  }
+  .level-badges {
+    justify-content: center;
   }
   .hub-card {
     width: 100%;
@@ -1870,5 +2059,17 @@ input:focus, select:focus {
   .memory-card-back {
     font-size: 22px;
     padding: 8px;
+  }
+}
+
+@media (max-width: 700px) {
+  .skills-choice-grid {
+    grid-template-columns: 1fr;
+  }
+  .skills-init-dialog {
+    padding: 20px;
+  }
+  .actions-row {
+    flex-direction: column;
   }
 }
